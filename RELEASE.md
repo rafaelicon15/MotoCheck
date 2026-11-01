@@ -34,6 +34,13 @@ La pantalla de consentimiento OAuth necesita la URL del aviso de privacidad de l
 
 ## 3. Compilar
 
+`dart_defines.json` (en `.gitignore`) lleva el client ID **Web** de OAuth del proyecto Google Cloud `motocheck-500004`; sin él Google Sign-In no funciona en Android:
+
+```json
+{ "GOOGLE_WEB_CLIENT_ID": "<id>.apps.googleusercontent.com" }
+```
+
+
 Antes de cada entrega, sube `version` en `pubspec.yaml` (el número tras `+` debe crecer siempre).
 
 ```powershell
@@ -41,8 +48,8 @@ flutter pub get
 dart run build_runner build --delete-conflicting-outputs
 flutter analyze
 flutter test
-flutter build appbundle --release          # Google Play (.aab)
-flutter build apk --release --split-per-abi  # APK directo desde la landing
+flutter build appbundle --release --dart-define-from-file=dart_defines.json   # Google Play (.aab)
+flutter build apk --release --split-per-abi --dart-define-from-file=dart_defines.json  # APK directo
 ```
 
 Salidas:
