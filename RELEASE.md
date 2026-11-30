@@ -28,9 +28,17 @@ Sin `key.properties`, `flutter build --release` sigue funcionando pero firma con
   -keystore "$env:USERPROFILE\motocheck-upload.jks" -alias upload
 ```
 
-En Google Cloud Console → APIs y servicios → Credenciales, crea un cliente OAuth **Android** con paquete `com.motocheck.motocheck` y el SHA-1 anterior. Al publicar en Play, agrega también el SHA-1 de **Play App Signing** (Play Console → Configuración → Integridad de la app).
+En Google Cloud Console → APIs y servicios → Credenciales, crea un cliente OAuth **Android** con paquete `com.motocheck.motocheck` y el SHA-1 anterior. Para la prueba local, registra también la huella de depuración; al publicar en Play, agrega el SHA-1 de **Play App Signing** (Play Console → Configuración → Integridad de la app).
 
-La pantalla de consentimiento OAuth necesita la URL del aviso de privacidad de la landing (`/privacidad`).
+Obtén la huella usada por `flutter run` con:
+
+```powershell
+& "C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe" -list -v `
+  -keystore "$env:USERPROFILE\.android\debug.keystore" -alias androiddebugkey `
+  -storepass android
+```
+
+La pantalla de consentimiento OAuth necesita la URL del aviso de privacidad de la landing (`/privacidad`). Habilita Google Calendar API en el proyecto si se usará la agenda. El permiso sensible `calendar.events` se solicita solo cuando el usuario activa la sincronización; completa la verificación de OAuth de Google antes de ofrecer esa función públicamente.
 
 ## 3. Compilar
 
@@ -61,7 +69,7 @@ Salidas:
 1. Crear la app (cuenta de desarrollador: pago único de 25 USD).
 2. Ficha de la tienda: usar la skill `aso` del proyecto para título, descripción corta/larga y capturas.
 3. Aviso de privacidad: URL `/privacidad` de la landing.
-4. Seguridad de los datos: la app no envía datos a servidores propios; el respaldo opcional usa Google Drive (`drive.appdata`) con el correo/nombre solo para mostrar la cuenta.
+4. Seguridad de los datos: la app no envía datos a servidores propios; el respaldo opcional usa Google Drive (`drive.appdata`) con el correo/nombre solo para mostrar la cuenta. La integración opcional de Calendar crea eventos de mantenimiento en el calendario principal.
 5. Prueba cerrada (cuentas personales nuevas: 12 testers durante 14 días) → producción.
 
 ## 5. Distribución por la landing mientras llega Play

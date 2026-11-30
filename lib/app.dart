@@ -10,7 +10,9 @@ import 'features/maintenance/screens/maintenance_screen.dart';
 import 'features/fuel/screens/fuel_screen.dart';
 import 'features/parts/screens/parts_screen.dart';
 import 'features/settings/settings_screen.dart';
+import 'data/database/app_database.dart';
 import 'services/google_auth_service.dart';
+import 'services/google_calendar_service.dart';
 import 'services/notification_service.dart';
 import 'shared/providers/database_provider.dart';
 import 'shared/providers/navigation_provider.dart';
@@ -26,10 +28,7 @@ class MotoCheckApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.dark,
       locale: const Locale('es'),
-      supportedLocales: const [
-        Locale('es'),
-        Locale('en'),
-      ],
+      supportedLocales: const [Locale('es'), Locale('en')],
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
@@ -67,7 +66,8 @@ class AuthGate extends ConsumerWidget {
     if (ref.watch(welcomeSignInInProgressProvider)) return const AuthScreen();
 
     // Si ya hay cuenta o el usuario eligió usar la app sin cuenta, entra directo.
-    if (accountAsync.valueOrNull != null || onboardingAsync.valueOrNull == true) {
+    if (accountAsync.valueOrNull != null ||
+        onboardingAsync.valueOrNull == true) {
       return const MainShell();
     }
     if (accountAsync.isLoading || onboardingAsync.isLoading) {
@@ -95,9 +95,10 @@ class _SplashScreen extends StatelessWidget {
             const Text(
               'MotoCheck',
               style: TextStyle(
-                  color: AppTheme.textPrimary,
-                  fontSize: 24,
-                  fontWeight: FontWeight.w700),
+                color: AppTheme.textPrimary,
+                fontSize: 24,
+                fontWeight: FontWeight.w700,
+              ),
             ),
             const SizedBox(height: 32),
             const SizedBox(
@@ -125,7 +126,6 @@ class MainShell extends ConsumerStatefulWidget {
 }
 
 class _MainShellState extends ConsumerState<MainShell> {
-
   @override
   void initState() {
     super.initState();
@@ -138,14 +138,34 @@ class _MainShellState extends ConsumerState<MainShell> {
     // mantenimientos o refacciones (incluye restauraciones desde Drive).
     NotificationService.requestPermission();
     NotificationService.sync(db);
+    unawaited(_syncCalendar(db));
     _dataChanges = db
-        .tableUpdates(TableUpdateQuery.onAllTables(
-            [db.motoProfile, db.maintenanceRecords, db.partRecords]))
+        .tableUpdates(
+          TableUpdateQuery.onAllTables([
+            db.motoProfile,
+            db.maintenanceRecords,
+            db.partRecords,
+          ]),
+        )
         .listen((_) {
-      _syncDebounce?.cancel();
-      _syncDebounce = Timer(const Duration(seconds: 1),
-          () => NotificationService.sync(db));
-    });
+          _syncDebounce?.cancel();
+          _syncDebounce = Timer(const Duration(seconds: 1), () {
+            NotificationService.sync(db);
+            unawaited(_syncCalendar(db));
+          });
+        });
+  }
+
+  Future<void> _syncCalendar(AppDatabase db) async {
+    final account = googleSignInInstance.currentUser;
+    if (account == null) return;
+    try {
+      await GoogleCalendarService.syncIfEnabled(db: db, account: account);
+    } catch (error) {
+      debugPrint(
+        'Google Calendar background sync failed (${error.runtimeType}).',
+      );
+    }
   }
 
   StreamSubscription<void>? _dataChanges;
@@ -168,21 +188,22 @@ class _MainShellState extends ConsumerState<MainShell> {
 
   @override
   Widget build(BuildContext context) {
+    final db = ref.read(databaseProvider);
+    ref.listen(googleAccountProvider, (previous, next) {
+      final account = next.valueOrNull;
+      if (account != null) unawaited(_syncCalendar(db));
+    });
     final currentIndex = ref.watch(mainTabProvider).index;
     return Scaffold(
-      body: IndexedStack(
-        index: currentIndex,
-        children: _screens,
-      ),
+      body: IndexedStack(index: currentIndex, children: _screens),
       bottomNavigationBar: DecoratedBox(
         decoration: const BoxDecoration(
-          border: Border(
-            top: BorderSide(color: Color(0x1AFFFFFF), width: 1),
-          ),
+          border: Border(top: BorderSide(color: Color(0x1AFFFFFF), width: 1)),
         ),
         child: BottomNavigationBar(
           currentIndex: currentIndex,
-          onTap: (i) => ref.read(mainTabProvider.notifier).state = MainTab.values[i],
+          onTap: (i) =>
+              ref.read(mainTabProvider.notifier).state = MainTab.values[i],
           items: const [
             BottomNavigationBarItem(
               icon: Icon(Icons.dashboard_outlined),

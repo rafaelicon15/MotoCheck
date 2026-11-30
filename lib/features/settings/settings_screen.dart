@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/database/app_database.dart';
 import '../../services/drive_backup_service.dart';
+import '../../services/google_calendar_service.dart';
 import '../../services/google_auth_service.dart';
 import '../../shared/providers/database_provider.dart';
 import '../../shared/providers/settings_provider.dart';
@@ -26,6 +27,10 @@ class SettingsScreen extends ConsumerWidget {
           _SectionLabel(label: 'Respaldo en Google Drive'),
           const SizedBox(height: 8),
           _DriveBackupCard(db: db),
+          const SizedBox(height: 24),
+          _SectionLabel(label: 'Google Calendar'),
+          const SizedBox(height: 8),
+          _GoogleCalendarCard(db: db),
           const SizedBox(height: 24),
           _SectionLabel(label: 'Moneda'),
           const SizedBox(height: 8),
@@ -70,7 +75,10 @@ class _DriveBackupCardState extends ConsumerState<_DriveBackupCard> {
     if (!mounted) return;
     setState(() {
       _loading = false;
-      _status = ok ? null : 'No se pudo conectar con Google';
+      _status = ok
+          ? null
+          : ref.read(googleAccountProvider.notifier).lastSignInError ??
+                'No se pudo conectar con Google';
     });
   }
 
@@ -137,8 +145,10 @@ class _DriveBackupCardState extends ConsumerState<_DriveBackupCard> {
       _status = 'Restaurando...';
     });
     try {
-      final found =
-          await DriveBackupService.restore(db: widget.db, account: account);
+      final found = await DriveBackupService.restore(
+        db: widget.db,
+        account: account,
+      );
       if (mounted) {
         setState(() {
           _loading = false;
@@ -189,8 +199,11 @@ class _DriveBackupCardState extends ConsumerState<_DriveBackupCard> {
   Widget _buildDisconnected() {
     return Column(
       children: [
-        const Icon(Icons.cloud_upload_outlined,
-            size: 40, color: AppTheme.textSecondary),
+        const Icon(
+          Icons.cloud_upload_outlined,
+          size: 40,
+          color: AppTheme.textSecondary,
+        ),
         const SizedBox(height: 12),
         const Text(
           'Respalda tus datos en tu Google Drive personal.\nSi cambias de celular o reinstales la app, restauras todo con un toque.',
@@ -213,10 +226,11 @@ class _DriveBackupCardState extends ConsumerState<_DriveBackupCard> {
           ),
         if (_status != null) ...[
           const SizedBox(height: 8),
-          Text(_status!,
-              style: const TextStyle(
-                  color: Colors.redAccent, fontSize: 12),
-              textAlign: TextAlign.center),
+          Text(
+            _status!,
+            style: const TextStyle(color: Colors.redAccent, fontSize: 12),
+            textAlign: TextAlign.center,
+          ),
         ],
       ],
     );
@@ -226,33 +240,47 @@ class _DriveBackupCardState extends ConsumerState<_DriveBackupCard> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(children: [
-          CircleAvatar(
-            backgroundColor: AppTheme.primary.withValues(alpha: 0.2),
-            child:
-                const Icon(Icons.person, color: AppTheme.primary, size: 20),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(
-                account.displayName ?? 'Cuenta Google',
-                style: const TextStyle(
-                    fontWeight: FontWeight.w700, fontSize: 14),
+        Row(
+          children: [
+            CircleAvatar(
+              backgroundColor: AppTheme.primary.withValues(alpha: 0.2),
+              child: const Icon(
+                Icons.person,
+                color: AppTheme.primary,
+                size: 20,
               ),
-              Text(
-                account.email,
-                style: const TextStyle(
-                    color: AppTheme.textSecondary, fontSize: 12),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    account.displayName ?? 'Cuenta Google',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                    ),
+                  ),
+                  Text(
+                    account.email,
+                    style: const TextStyle(
+                      color: AppTheme.textSecondary,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
               ),
-            ]),
-          ),
-          TextButton(
-            onPressed: _loading ? null : _signOut,
-            child: const Text('Desconectar',
-                style: TextStyle(color: AppTheme.textSecondary, fontSize: 12)),
-          ),
-        ]),
+            ),
+            TextButton(
+              onPressed: _loading ? null : _signOut,
+              child: const Text(
+                'Desconectar',
+                style: TextStyle(color: AppTheme.textSecondary, fontSize: 12),
+              ),
+            ),
+          ],
+        ),
         const SizedBox(height: 16),
         FutureBuilder<String?>(
           future: ref
@@ -262,49 +290,62 @@ class _DriveBackupCardState extends ConsumerState<_DriveBackupCard> {
             return Text(
               'Último respaldo: ${_formatDate(snap.data)}',
               style: const TextStyle(
-                  color: AppTheme.textSecondary, fontSize: 12),
+                color: AppTheme.textSecondary,
+                fontSize: 12,
+              ),
             );
           },
         ),
         const SizedBox(height: 12),
         if (_loading)
           Center(
-            child: Column(children: [
-              const CircularProgressIndicator(),
-              if (_status != null) ...[
-                const SizedBox(height: 8),
-                Text(_status!,
+            child: Column(
+              children: [
+                const CircularProgressIndicator(),
+                if (_status != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    _status!,
                     style: const TextStyle(
-                        color: AppTheme.textSecondary, fontSize: 12)),
+                      color: AppTheme.textSecondary,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
               ],
-            ]),
+            ),
           )
         else ...[
-          Row(children: [
-            Expanded(
-              child: FilledButton.icon(
-                onPressed: _backup,
-                icon: const Icon(Icons.cloud_upload, size: 16),
-                label: const Text('Respaldar ahora'),
-                style: FilledButton.styleFrom(
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: _backup,
+                  icon: const Icon(Icons.cloud_upload, size: 16),
+                  label: const Text('Respaldar ahora'),
+                  style: FilledButton.styleFrom(
                     backgroundColor: AppTheme.primary,
-                    padding: const EdgeInsets.symmetric(vertical: 12)),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: _restore,
-                icon: const Icon(Icons.cloud_download, size: 16),
-                label: const Text('Restaurar'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: Colors.white,
-                  side: BorderSide(color: Colors.white.withValues(alpha: 0.3)),
-                  padding: const EdgeInsets.symmetric(vertical: 12),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
                 ),
               ),
-            ),
-          ]),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _restore,
+                  icon: const Icon(Icons.cloud_download, size: 16),
+                  label: const Text('Restaurar'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    side: BorderSide(
+                      color: Colors.white.withValues(alpha: 0.3),
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                ),
+              ),
+            ],
+          ),
           if (_status != null) ...[
             const SizedBox(height: 8),
             Text(
@@ -320,6 +361,196 @@ class _DriveBackupCardState extends ConsumerState<_DriveBackupCard> {
           ],
         ],
       ],
+    );
+  }
+}
+
+class _GoogleCalendarCard extends ConsumerStatefulWidget {
+  final AppDatabase db;
+  const _GoogleCalendarCard({required this.db});
+
+  @override
+  ConsumerState<_GoogleCalendarCard> createState() =>
+      _GoogleCalendarCardState();
+}
+
+class _GoogleCalendarCardState extends ConsumerState<_GoogleCalendarCard> {
+  late Future<String?> _enabledFuture;
+  bool _loading = false;
+  String? _status;
+
+  @override
+  void initState() {
+    super.initState();
+    _enabledFuture = widget.db.getSetting(
+      GoogleCalendarService.syncEnabledSettingKey,
+    );
+  }
+
+  Future<void> _setEnabled(bool enabled) async {
+    if (!enabled) {
+      try {
+        await widget.db.setSetting(
+          GoogleCalendarService.syncEnabledSettingKey,
+          'false',
+        );
+        if (mounted) {
+          setState(() {
+            _enabledFuture = widget.db.getSetting(
+              GoogleCalendarService.syncEnabledSettingKey,
+            );
+            _status =
+                'Sincronización desactivada. Los eventos ya creados permanecen en Google Calendar.';
+          });
+        }
+      } catch (error) {
+        debugPrint(
+          'Could not disable Google Calendar sync (${error.runtimeType}).',
+        );
+        if (mounted) {
+          setState(
+            () => _status =
+                'No se pudo desactivar Google Calendar. Inténtalo de nuevo.',
+          );
+        }
+      }
+      return;
+    }
+
+    setState(() {
+      _loading = true;
+      _status = null;
+    });
+    var enabledSaved = false;
+    try {
+      var account = ref.read(googleAccountProvider).valueOrNull;
+      if (account == null) {
+        final notifier = ref.read(googleAccountProvider.notifier);
+        final signedIn = await notifier.signIn();
+        if (!signedIn) {
+          if (mounted) {
+            setState(() {
+              _status =
+                  notifier.lastSignInError ?? 'No se pudo conectar con Google.';
+            });
+          }
+          return;
+        }
+        account = ref.read(googleAccountProvider).valueOrNull;
+      }
+      if (account == null) {
+        throw StateError('Google no devolvió una cuenta conectada.');
+      }
+
+      final granted = await googleSignInInstance.requestScopes([
+        GoogleCalendarService.calendarEventsScope,
+      ]);
+      if (!granted) {
+        if (mounted) {
+          setState(
+            () => _status =
+                'No se concedió el permiso de Google Calendar. Puedes activarlo cuando quieras.',
+          );
+        }
+        return;
+      }
+
+      await widget.db.setSetting(
+        GoogleCalendarService.syncEnabledSettingKey,
+        'true',
+      );
+      enabledSaved = true;
+      if (mounted) {
+        setState(() {
+          _enabledFuture = widget.db.getSetting(
+            GoogleCalendarService.syncEnabledSettingKey,
+          );
+        });
+      }
+      await GoogleCalendarService.sync(db: widget.db, account: account);
+      if (mounted) {
+        setState(() {
+          _enabledFuture = widget.db.getSetting(
+            GoogleCalendarService.syncEnabledSettingKey,
+          );
+          _status = '✓ Mantenimientos sincronizados con Google Calendar.';
+        });
+      }
+    } catch (error) {
+      debugPrint('Google Calendar setup failed (${error.runtimeType}).');
+      if (mounted) {
+        setState(() {
+          _status = enabledSaved
+              ? 'Calendar quedó activado, pero no se pudo sincronizar. Revisa tu conexión e inténtalo de nuevo.'
+              : 'No se pudo autorizar Google Calendar. Inténtalo de nuevo.';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: AppTheme.card,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppTheme.cardBorder),
+      ),
+      child: FutureBuilder<String?>(
+        future: _enabledFuture,
+        builder: (context, snapshot) {
+          final enabled = snapshot.data == 'true';
+          return Column(
+            children: [
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: enabled,
+                onChanged:
+                    snapshot.connectionState == ConnectionState.done &&
+                        !_loading
+                    ? _setEnabled
+                    : null,
+                secondary: const Icon(
+                  Icons.event_available_outlined,
+                  color: AppTheme.primary,
+                ),
+                title: const Text(
+                  'Agendar mantenimientos',
+                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                ),
+                subtitle: const Text(
+                  'Crea eventos para los mantenimientos con fecha en tu calendario principal. El permiso se solicita al activar esta opción.',
+                  style: TextStyle(
+                    color: AppTheme.textSecondary,
+                    fontSize: 12,
+                    height: 1.4,
+                  ),
+                ),
+              ),
+              if (_loading) ...[
+                const SizedBox(height: 8),
+                const LinearProgressIndicator(),
+              ],
+              if (_status != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _status!,
+                  style: TextStyle(
+                    color: _status!.startsWith('✓')
+                        ? Colors.greenAccent
+                        : AppTheme.textSecondary,
+                    fontSize: 12,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            ],
+          );
+        },
+      ),
     );
   }
 }
@@ -348,8 +579,7 @@ class _CurrencySelector extends StatelessWidget {
             onTap: () => onSelect(code),
             borderRadius: BorderRadius.circular(14),
             child: Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
               decoration: BoxDecoration(
                 color: isSelected
                     ? AppTheme.primary.withValues(alpha: 0.1)
@@ -359,31 +589,43 @@ class _CurrencySelector extends StatelessWidget {
                     ? Border.all(color: AppTheme.primary.withValues(alpha: 0.4))
                     : null,
               ),
-              child: Row(children: [
-                Text(info['flag']!, style: const TextStyle(fontSize: 20)),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
+              child: Row(
+                children: [
+                  Text(info['flag']!, style: const TextStyle(fontSize: 20)),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(info['name']!,
-                            style: TextStyle(
-                              color: isSelected
-                                  ? AppTheme.primary
-                                  : AppTheme.textPrimary,
-                              fontWeight: isSelected
-                                  ? FontWeight.w700
-                                  : FontWeight.normal,
-                            )),
-                        Text('$code · ${info['symbol']}',
-                            style: const TextStyle(
-                                color: AppTheme.textSecondary, fontSize: 12)),
-                      ]),
-                ),
-                if (isSelected)
-                  const Icon(Icons.check_circle,
-                      color: AppTheme.primary, size: 20),
-              ]),
+                        Text(
+                          info['name']!,
+                          style: TextStyle(
+                            color: isSelected
+                                ? AppTheme.primary
+                                : AppTheme.textPrimary,
+                            fontWeight: isSelected
+                                ? FontWeight.w700
+                                : FontWeight.normal,
+                          ),
+                        ),
+                        Text(
+                          '$code · ${info['symbol']}',
+                          style: const TextStyle(
+                            color: AppTheme.textSecondary,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (isSelected)
+                    const Icon(
+                      Icons.check_circle,
+                      color: AppTheme.primary,
+                      size: 20,
+                    ),
+                ],
+              ),
             ),
           );
         }).toList(),
@@ -400,13 +642,15 @@ class _SectionLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Text(label.toUpperCase(),
-        style: const TextStyle(
-          color: AppTheme.textSecondary,
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 1.2,
-        ));
+    return Text(
+      label.toUpperCase(),
+      style: const TextStyle(
+        color: AppTheme.textSecondary,
+        fontSize: 11,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 1.2,
+      ),
+    );
   }
 }
 
@@ -418,29 +662,42 @@ class _InfoCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-          color: AppTheme.card,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppTheme.cardBorder)),
-      child: Column(children: [
-        Row(children: [
-          const Icon(Icons.motorcycle, color: AppTheme.primary, size: 28),
-          const SizedBox(width: 12),
-          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('MotoCheck',
-                style:
-                    TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-            const Text('Versión 1.0.0',
-                style: TextStyle(
-                    color: AppTheme.textSecondary, fontSize: 12)),
-          ]),
-        ]),
-        const SizedBox(height: 12),
-        const Text(
-          'Gestiona el mantenimiento, consumo de combustible y vida útil de refacciones de tu moto.',
-          style: TextStyle(color: AppTheme.textSecondary, fontSize: 13),
-          textAlign: TextAlign.center,
-        ),
-      ]),
+        color: AppTheme.card,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppTheme.cardBorder),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.motorcycle, color: AppTheme.primary, size: 28),
+              const SizedBox(width: 12),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'MotoCheck',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+                  ),
+                  const Text(
+                    'Versión 1.0.0',
+                    style: TextStyle(
+                      color: AppTheme.textSecondary,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'Gestiona el mantenimiento, consumo de combustible y vida útil de refacciones de tu moto.',
+            style: TextStyle(color: AppTheme.textSecondary, fontSize: 13),
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ),
     );
   }
 }

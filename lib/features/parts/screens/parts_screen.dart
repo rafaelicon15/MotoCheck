@@ -104,6 +104,19 @@ class PartsScreen extends ConsumerWidget {
     ));
     try {
       await _insertDefaults(context, db, moto);
+    } catch (error, stackTrace) {
+      debugPrint('Error al cargar refacciones comunes: $error\n$stackTrace');
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text(
+                'No se pudieron cargar las refacciones comunes. Intenta de nuevo.',
+              ),
+            ),
+          );
+      }
     } finally {
       _addingDefaults = false;
     }
@@ -131,105 +144,107 @@ class PartsScreen extends ConsumerWidget {
       added++;
     }
 
-    // Partes base según tipo de motor
-    final baseParts = engineType == '2T'
-        ? AppConstants.defaultParts2T
-        : AppConstants.defaultParts4T;
+    await db.transaction(() async {
+      // Partes base según tipo de motor
+      final baseParts = engineType == '2T'
+          ? AppConstants.defaultParts2T
+          : AppConstants.defaultParts4T;
 
-    for (final part in baseParts) {
-      final category = part['category'] as String;
-      String? filterType = part['filterType'] as String?;
-      if (category == 'oil_filter') filterType = oilFilterType;
+      for (final part in baseParts) {
+        final category = part['category'] as String;
+        String? filterType = part['filterType'] as String?;
+        if (category == 'oil_filter') filterType = oilFilterType;
 
-      await insertIfMissing(PartRecordsCompanion.insert(
-        motoId: drift.Value(moto?.id),
-        name: part['name'] as String,
-        intervalKm: part['intervalKm'] as int,
-        lastChangedKm: startKm,
-        lastChangedDate: DateTime.now(),
-        partCategory: drift.Value(category),
-        filterType: drift.Value(filterType),
-        brakeType: drift.Value(part['brakeType'] as String?),
-        tireType: drift.Value(category == 'tire' ? 'standard' : null),
-        chainType: drift.Value(null),
-        requiresComboChange: drift.Value(false),
-      ));
-    }
+        await insertIfMissing(PartRecordsCompanion.insert(
+          motoId: drift.Value(moto?.id),
+          name: part['name'] as String,
+          intervalKm: part['intervalKm'] as int,
+          lastChangedKm: startKm,
+          lastChangedDate: DateTime.now(),
+          partCategory: drift.Value(category),
+          filterType: drift.Value(filterType),
+          brakeType: drift.Value(part['brakeType'] as String?),
+          tireType: drift.Value(category == 'tire' ? 'standard' : null),
+          chainType: drift.Value(null),
+          requiresComboChange: drift.Value(false),
+        ));
+      }
 
-    // Partes según tipo de transmisión
-    final transmParts = transmissionType == 'shaft'
-        ? AppConstants.shaftDefaultParts
-        : transmissionType == 'belt'
-            ? AppConstants.beltCvtDefaultParts
-            : AppConstants.chainDefaultParts;
+      // Partes según tipo de transmisión
+      final transmParts = transmissionType == 'shaft'
+          ? AppConstants.shaftDefaultParts
+          : transmissionType == 'belt'
+              ? AppConstants.beltCvtDefaultParts
+              : AppConstants.chainDefaultParts;
 
-    for (final part in transmParts) {
-      final category = part['category'] as String;
-      await insertIfMissing(PartRecordsCompanion.insert(
-        motoId: drift.Value(moto?.id),
-        name: part['name'] as String,
-        intervalKm: part['intervalKm'] as int,
-        lastChangedKm: startKm,
-        lastChangedDate: DateTime.now(),
-        partCategory: drift.Value(category),
-        filterType: drift.Value(null),
-        brakeType: drift.Value(null),
-        tireType: drift.Value(null),
-        chainType: drift.Value(category == 'chain' ? 'standard' : null),
-        requiresComboChange: drift.Value(category == 'chain'),
-      ));
-    }
+      for (final part in transmParts) {
+        final category = part['category'] as String;
+        await insertIfMissing(PartRecordsCompanion.insert(
+          motoId: drift.Value(moto?.id),
+          name: part['name'] as String,
+          intervalKm: part['intervalKm'] as int,
+          lastChangedKm: startKm,
+          lastChangedDate: DateTime.now(),
+          partCategory: drift.Value(category),
+          filterType: drift.Value(null),
+          brakeType: drift.Value(null),
+          tireType: drift.Value(null),
+          chainType: drift.Value(category == 'chain' ? 'standard' : null),
+          requiresComboChange: drift.Value(category == 'chain'),
+        ));
+      }
 
-    // 2T autolube: agregar seguimiento del depósito de aceite
-    if (engineType == '2T' && twoStrokeMethod == 'autolube') {
-      await insertIfMissing(PartRecordsCompanion.insert(
-        motoId: drift.Value(moto?.id),
-        name: 'Aceite 2T (depósito autolube)',
-        intervalKm: 3000,
-        lastChangedKm: startKm,
-        lastChangedDate: DateTime.now(),
-        partCategory: drift.Value('oil'),
-        filterType: drift.Value(null),
-        brakeType: drift.Value(null),
-        tireType: drift.Value(null),
-        chainType: drift.Value(null),
-        requiresComboChange: drift.Value(false),
-      ));
-    }
+      // 2T autolube: agregar seguimiento del depósito de aceite
+      if (engineType == '2T' && twoStrokeMethod == 'autolube') {
+        await insertIfMissing(PartRecordsCompanion.insert(
+          motoId: drift.Value(moto?.id),
+          name: 'Aceite 2T (depósito autolube)',
+          intervalKm: 3000,
+          lastChangedKm: startKm,
+          lastChangedDate: DateTime.now(),
+          partCategory: drift.Value('oil'),
+          filterType: drift.Value(null),
+          brakeType: drift.Value(null),
+          tireType: drift.Value(null),
+          chainType: drift.Value(null),
+          requiresComboChange: drift.Value(false),
+        ));
+      }
 
-    // 2T premix: agregar nota de mezcla
-    if (engineType == '2T' && twoStrokeMethod == 'premix') {
-      await insertIfMissing(PartRecordsCompanion.insert(
-        motoId: drift.Value(moto?.id),
-        name: 'Aceite 2T premezclado (cada carga de gasolina)',
-        intervalKm: 500,
-        lastChangedKm: startKm,
-        lastChangedDate: DateTime.now(),
-        partCategory: drift.Value('oil'),
-        filterType: drift.Value(null),
-        brakeType: drift.Value(null),
-        tireType: drift.Value(null),
-        chainType: drift.Value(null),
-        requiresComboChange: drift.Value(false),
-      ));
-    }
+      // 2T premix: agregar nota de mezcla
+      if (engineType == '2T' && twoStrokeMethod == 'premix') {
+        await insertIfMissing(PartRecordsCompanion.insert(
+          motoId: drift.Value(moto?.id),
+          name: 'Aceite 2T premezclado (cada carga de gasolina)',
+          intervalKm: 500,
+          lastChangedKm: startKm,
+          lastChangedDate: DateTime.now(),
+          partCategory: drift.Value('oil'),
+          filterType: drift.Value(null),
+          brakeType: drift.Value(null),
+          tireType: drift.Value(null),
+          chainType: drift.Value(null),
+          requiresComboChange: drift.Value(false),
+        ));
+      }
 
-    // Refrigeración líquida: agregar líquido refrigerante
-    if (coolingType == 'liquid') {
-      await insertIfMissing(PartRecordsCompanion.insert(
-        motoId: drift.Value(moto?.id),
-        name: 'Líquido refrigerante',
-        intervalKm: 25000,
-        lastChangedKm: startKm,
-        lastChangedDate: DateTime.now(),
-        partCategory: drift.Value('coolant'),
-        filterType: drift.Value(null),
-        brakeType: drift.Value(null),
-        tireType: drift.Value(null),
-        chainType: drift.Value(null),
-        requiresComboChange: drift.Value(false),
-      ));
-    }
+      // Refrigeración líquida: agregar líquido refrigerante
+      if (coolingType == 'liquid') {
+        await insertIfMissing(PartRecordsCompanion.insert(
+          motoId: drift.Value(moto?.id),
+          name: 'Líquido refrigerante',
+          intervalKm: 25000,
+          lastChangedKm: startKm,
+          lastChangedDate: DateTime.now(),
+          partCategory: drift.Value('coolant'),
+          filterType: drift.Value(null),
+          brakeType: drift.Value(null),
+          tireType: drift.Value(null),
+          chainType: drift.Value(null),
+          requiresComboChange: drift.Value(false),
+        ));
+      }
+    });
     unawaited(DriveBackupService.backupIfSignedIn(db));
 
     if (!context.mounted) return;
@@ -1067,7 +1082,10 @@ class _EmptyState extends StatelessWidget {
           ElevatedButton.icon(
             onPressed: onAddDefaults,
             icon: const Icon(Icons.playlist_add),
-            label: const Text('Cargar refacciones comunes'),
+            label: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              child: Text('Cargar refacciones comunes'),
+            ),
           ),
         ]),
       ),
