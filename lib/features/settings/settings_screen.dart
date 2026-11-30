@@ -28,10 +28,12 @@ class SettingsScreen extends ConsumerWidget {
           const SizedBox(height: 8),
           _DriveBackupCard(db: db),
           const SizedBox(height: 24),
-          _SectionLabel(label: 'Google Calendar'),
-          const SizedBox(height: 8),
-          _GoogleCalendarCard(db: db),
-          const SizedBox(height: 24),
+          if (GoogleCalendarService.featureEnabled) ...[
+            _SectionLabel(label: 'Google Calendar'),
+            const SizedBox(height: 8),
+            _GoogleCalendarCard(db: db),
+            const SizedBox(height: 24),
+          ],
           _SectionLabel(label: 'Moneda'),
           const SizedBox(height: 8),
           currencyAsync.when(

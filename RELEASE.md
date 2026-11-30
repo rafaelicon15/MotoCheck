@@ -38,14 +38,17 @@ Obtén la huella usada por `flutter run` con:
   -storepass android
 ```
 
-La pantalla de consentimiento OAuth necesita la URL del aviso de privacidad de la landing (`/privacidad`). Habilita Google Calendar API en el proyecto si se usará la agenda. El permiso sensible `calendar.events` se solicita solo cuando el usuario activa la sincronización; completa la verificación de OAuth de Google antes de ofrecer esa función públicamente.
+La pantalla de consentimiento OAuth necesita la URL del aviso de privacidad de la landing (`/privacidad`). La agenda con Google Calendar está apagada por defecto (`ENABLE_GOOGLE_CALENDAR`): ponla en `"true"` solo cuando Google apruebe la verificación OAuth del permiso `calendar.events`. Habilita también Google Calendar API en el proyecto. El permiso sensible `calendar.events` se solicita solo cuando el usuario activa la sincronización; completa la verificación de OAuth de Google antes de ofrecer esa función públicamente.
 
 ## 3. Compilar
 
 `dart_defines.json` (en `.gitignore`) lleva el client ID **Web** de OAuth del proyecto Google Cloud `motocheck-500004`; sin él Google Sign-In no funciona en Android:
 
 ```json
-{ "GOOGLE_WEB_CLIENT_ID": "<id>.apps.googleusercontent.com" }
+{
+  "GOOGLE_WEB_CLIENT_ID": "<id>.apps.googleusercontent.com",
+  "ENABLE_GOOGLE_CALENDAR": "false"
+}
 ```
 
 

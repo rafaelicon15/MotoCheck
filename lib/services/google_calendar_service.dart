@@ -4,6 +4,12 @@ import '../data/database/app_database.dart';
 import 'google_auth_client.dart';
 
 class GoogleCalendarService {
+  /// Apagado por defecto: `calendar.events` es un permiso sensible y Google
+  /// limita a 100 usuarios las apps sin verificar. Se activa al compilar con
+  /// `"ENABLE_GOOGLE_CALENDAR": "true"` en dart_defines.json una vez aprobada
+  /// la verificación OAuth (ver RELEASE.md).
+  static const featureEnabled = bool.fromEnvironment('ENABLE_GOOGLE_CALENDAR');
+
   static const calendarEventsScope =
       'https://www.googleapis.com/auth/calendar.events';
   static const syncEnabledSettingKey = 'google_calendar_sync_enabled';
@@ -14,6 +20,7 @@ class GoogleCalendarService {
     required AppDatabase db,
     required GoogleSignInAccount account,
   }) async {
+    if (!featureEnabled) return;
     if (await db.getSetting(syncEnabledSettingKey) != 'true') return;
     await sync(db: db, account: account);
   }
